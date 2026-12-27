@@ -1,4 +1,4 @@
-# Vertex AI IDE
+# AI Code Editor
 
 A browser-based coding workspace built with React/Vite and a Node.js backend.
 
@@ -6,7 +6,7 @@ A browser-based coding workspace built with React/Vite and a Node.js backend.
 
 - [Project overview](#project-overview)
 - [Requirements](#requirements)
-- [Run locally](#run-locally-windows-powershell)
+- [Run with Docker](#run-with-docker-windows-powershell)
 - [Test the local app](#test-the-local-app)
 - [Troubleshooting](#troubleshooting)
 - [Security notes](#security-notes)
@@ -26,8 +26,7 @@ A browser-based coding workspace built with React/Vite and a Node.js backend.
 
 ## Requirements
 
-- Node.js 20.19+ and npm.
-- Docker Desktop for the local Redis container.
+- Docker Desktop with Docker Compose.
 - Firebase project with Google sign-in enabled.
 - OpenRouter API key for AI features.
 - Razorpay test keys for payment features.
@@ -36,7 +35,7 @@ A browser-based coding workspace built with React/Vite and a Node.js backend.
 
 ### 1. Configure environment
 
-Docker Compose starts the frontend, gateway, six backend services, and Redis as separate containers. Each backend service reads its existing `.env` file:
+Docker Compose starts the frontend, gateway, six backend services, and Redis as separate containers. It reads the existing `.env` files on your machine and injects them into the right containers:
 
 | File | Required settings |
 | --- | --- |
@@ -68,13 +67,15 @@ The app connects to Atlas; Docker Compose does not start a local MongoDB contain
 
 #### Firebase and API keys
 
-- Auth service: use a **newly issued** Firebase Admin service-account credential. For Docker, set `FIREBASE_SERVICE_ACCOUNT` to its JSON as a single-line value in `backend\services\auth\.env`. A host file path in `GOOGLE_APPLICATION_CREDENTIALS` will not work inside a container unless you explicitly mount that file.
+- Auth service: use a **newly issued** Firebase Admin service-account credential from the same Firebase project as the frontend. For Docker, set `FIREBASE_ADMIN_KEY_PATH` in the ignored `backend\.env` to the absolute path of that JSON file; Compose mounts it read-only into the auth container. The host-side `GOOGLE_APPLICATION_CREDENTIALS` value in `backend\services\auth\.env` is overridden inside Docker.
 - Frontend: `VITE_FIREBASE_API_KEY` must belong to the same Firebase project; enable Google sign-in in Firebase.
 - AI: set `OPENROUTER_API_KEY` in `backend\services\ai\.env`.
 - Payments: set Razorpay **test** credentials in `backend\services\payment\.env`.
 - Redis URLs must start with `redis://`. The gateway also needs `REDIS_URL` for session checks.
 
 Never commit `.env` files or Firebase service-account JSON files.
+
+The `.env` files contain localhost URLs for running services directly on Windows. Docker Compose overrides those with internal container addresses such as `redis` and `auth`; leave the host URLs as they are.
 
 ### 2. Build and start everything
 
@@ -110,7 +111,7 @@ The project currently has no automated test suite. `npm run build` in `frontend`
 
 | Symptom | Check |
 | --- | --- |
-| Redis connection error | Start Redis with `docker compose up -d redis` from `backend`; verify every `REDIS_URL` uses `redis://localhost:6379`. |
+| Redis connection error | Check `docker compose logs redis` and confirm the backend containers use the Compose-provided `redis://redis:6379` URL. |
 | MongoDB authentication/connection error | Check the password, URL-encode special characters, allow your IP in Atlas, and confirm the URI's database suffix. |
 | Google sign-in fails | Check the frontend Firebase API key and the auth service's Firebase Admin credential; both must use the same Firebase project. |
 | AI request fails | Check `OPENROUTER_API_KEY` and the AI service's access to the file and auth service URLs. |
@@ -126,4 +127,6 @@ To stop the app, press `Ctrl+C` in the foreground Compose terminal, or run `dock
 ## Validation status
 
 - Frontend production build succeeds; Vite warns that the JavaScript bundle is large.
+- `docker compose config` and builds for all eight images succeed. The frontend container returned HTTP 200, and the terminal image loaded `node-pty`.
+- The full stack has not been started against Atlas because the `.env` files still contain the `<db_password>` placeholder.
 - Frontend lint currently reports existing errors and warnings.

@@ -17,6 +17,7 @@ import CreateProjectModal from '../components/CreateProjectModal';
 
 function Dashboard() {
     const [loading, setLoading] = useState(false)
+    const [loginError, setLoginError] = useState("")
     const [activeSession, setActiveSession] = useState("projects")
     const [loadingProjects, setLoadingProjects] = useState(false)
     const [openModal, setOpenModal] = useState(false)
@@ -26,11 +27,23 @@ function Dashboard() {
     const { projects, starredProjects } = useSelector(state => state.project)
     const handleLogin = async () => {
         setLoading(true)
-        const result = await signInWithPopup(auth, googleProvider)
-        const token = await result.user.getIdToken()
-        const data = await login(token)
-        dispatch(setUserData(data))
-        setLoading(false)
+        setLoginError("")
+        try {
+            const result = await signInWithPopup(auth, googleProvider)
+            const token = await result.user.getIdToken()
+            const data = await login(token)
+            dispatch(setUserData(data))
+        } catch (error) {
+            console.error("Login failed", error)
+            setLoginError(
+                error.response?.data?.message ||
+                error.code ||
+                error.message ||
+                "Unable to sign in. Please try again."
+            )
+        } finally {
+            setLoading(false)
+        }
 
     }
 
@@ -69,7 +82,7 @@ function Dashboard() {
                     </div>
 
                     <h2 className='mb-2 text-xl font-bold text-slate-900 dark:text-white'>
-                        Welcome to VertexAI
+                        Welcome to AI Code Editor
                     </h2>
 
                     <p className='mb-6 text-[13.5px] leading-relaxed text-slate-500 dark:text-slate-400'>
@@ -83,6 +96,12 @@ function Dashboard() {
                         <FcGoogle />
                         {loading ? "Signing in..." : "Continue with Google"}
                     </button>
+
+                    {loginError && (
+                        <p role="alert" className="mt-3 text-left text-xs text-red-600 dark:text-red-400">
+                            {loginError}
+                        </p>
+                    )}
 
                     <p className='mt-5 text-[11px] text-slate-400 dark:text-slate-600'>By continuing you agree to our Terms & Privacy Policy.</p>
 
