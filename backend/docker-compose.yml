@@ -1,0 +1,178 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    env_file:
+      - services/auth/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    healthcheck: &node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + process.env.PORT + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  project:
+    build:
+      context: .
+      dockerfile: services/project/Dockerfile
+    env_file:
+      - services/project/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  file:
+    build:
+      context: .
+      dockerfile: services/file/Dockerfile
+    env_file:
+      - services/file/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  ai:
+    build:
+      context: .
+      dockerfile: services/ai/Dockerfile
+    env_file:
+      - services/ai/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      FILE_SERVICE_URL: http://file:8003
+      AUTH_SERVICE: http://auth:8001
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      file:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  terminal:
+    build:
+      context: .
+      dockerfile: services/terminal/Dockerfile
+    env_file:
+      - services/terminal/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      FILE_SERVICE_URL: http://file:8003
+    depends_on:
+      redis:
+        condition: service_healthy
+      file:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  payment:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    env_file:
+      - services/payment/.env
+    environment:
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE: http://auth:8001
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    env_file:
+      - gateway/.env
+    environment:
+      PORT: 8000
+      FRONTEND_URL: http://localhost:5173
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE: http://auth:8001
+      PROJECT_SERVICE: http://project:8002
+      FILE_SERVICE: http://file:8003
+      AI_SERVICE: http://ai:8004
+      TERMINAL_SERVICE: http://terminal:8005
+      PAYMENT_SERVICE: http://payment:8006
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+      project:
+        condition: service_healthy
+      file:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+      terminal:
+        condition: service_healthy
+      payment:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    env_file:
+      - ../frontend/.env
+    environment:
+      PORT: 5173
+      VITE_SERVER_URL: http://localhost:8000
+      VITE_TERMINAL_SERVICE_URL: http://localhost:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    init: true
+    healthcheck: *node-healthcheck
+    restart: unless-stopped
