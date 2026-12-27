@@ -1,14 +1,13 @@
 import { signInWithPopup } from 'firebase/auth';
-import React, { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { FcGoogle } from "react-icons/fc";
 import { auth, googleProvider } from '../../firebase';
 import { login } from '../features/login';
-import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
 import NavBar from '../components/NavBar';
 import SideBar from '../components/SideBar';
-import { Folder, Loader2, Menu, Plus, X } from 'lucide-react';
+import { Folder, Loader2, Menu, Moon, Plus, Sun, X } from 'lucide-react';
 import { getProjects, getStarredProjects } from '../features/project';
 import { setProjects } from '../redux/projectSlice';
 import ProjectCard from '../components/ProjectCard';
@@ -16,6 +15,7 @@ import CreateProjectModal from '../components/CreateProjectModal';
 
 
 function Dashboard() {
+    const [isDark, setIsDark] = useState(() => window.localStorage.getItem("theme") !== "light")
     const [loading, setLoading] = useState(false)
     const [loginError, setLoginError] = useState("")
     const [activeSession, setActiveSession] = useState("projects")
@@ -25,6 +25,17 @@ function Dashboard() {
     const dispatch = useDispatch()
     const { userData } = useSelector(state => state.user)
     const { projects, starredProjects } = useSelector(state => state.project)
+
+    useEffect(() => {
+        document.documentElement.classList.toggle("dark", isDark)
+    }, [isDark])
+
+    const toggleTheme = () => {
+        const next = !isDark
+        setIsDark(next)
+        window.localStorage.setItem("theme", next ? "dark" : "light")
+    }
+
     const handleLogin = async () => {
         setLoading(true)
         setLoginError("")
@@ -74,6 +85,16 @@ function Dashboard() {
             <div className='relative flex h-screen w-full items-center justify-center overflow-hidden bg-slate-50 px-4 transition-colors duration-300 dark:bg-[#07070c]'>
 
                 <div className='pointer-events-none absolute -top-32 left-1/2 hidden h-[600px] w-[600px] -translate-x-1/2 rounded-full bg-white/[0.05] blur-[120px] dark:block' />
+
+                <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+                    title={`Switch to ${isDark ? "light" : "dark"} mode`}
+                    className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white/80 text-slate-600 shadow-sm backdrop-blur transition-colors hover:bg-slate-100 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-300 dark:hover:bg-white/[0.08]"
+                >
+                    {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                </button>
 
                 <div className='relative w-full max-w-sm rounded-2xl border border-slate-200/70 bg-white/80 p-6 sm:p-8 text-center shadow-xl shadow-slate-200/50 backdrop-blur-xl dark:border-white/[0.08] dark:bg-white/[0.03] dark:shadow-black/40'>
 
