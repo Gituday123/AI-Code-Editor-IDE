@@ -20,6 +20,8 @@ app.use(cors({
 app.use(cookieParser())
 app.use(morgan("dev"))
 const server = http.createServer(app)
+// credit routes are for the other services only, never the public
+app.use("/api/auth/user", (req, res) => res.sendStatus(404))
 app.use("/api/auth", proxy(process.env.AUTH_SERVICE || "http://localhost:8001"))
 app.use("/api/project", protect, proxyWithHeader(process.env.PROJECT_SERVICE || "http://localhost:8002"))
 app.use("/api/file", protect, proxyWithHeader(process.env.FILE_SERVICE || "http://localhost:8003"))
@@ -32,27 +34,28 @@ app.get("/", (req, res) => {
     res.json({ "message": "hello from gateway" })
 })
 
-const socketProxy=httpProxy.createProxyServer({
-    target:process.env.TERMINAL_SERVICE || "http://localhost:8005",
-    ws:true
-})
+// the terminal is a shell with no authentication: proxy it only when TERMINAL_SERVICE is set
+const terminalUrl=process.env.TERMINAL_SERVICE
 
-app.use("/socket.io",(req,res)=>{
-   socketProxy.web(req,res,{
-      target:process.env.TERMINAL_SERVICE || "http://localhost:8005"
-   })
-})
+if(terminalUrl){
+    const socketProxy=httpProxy.createProxyServer({ target:terminalUrl, ws:true })
+    socketProxy.on("error",(err,req,res)=>{
+        console.log("terminal proxy error",err.message)
+        res.destroy()
+    })
 
-server.on("upgrade",(req,socket,head)=>{
-    if(req.url.startsWith("/socket.io")){
-        socketProxy.ws(req,socket,head,{
-            target:process.env.TERMINAL_SERVICE || "http://localhost:8005"
-        })
-    }
-})
+    app.use("/socket.io",(req,res)=>{
+        socketProxy.web(req,res)
+    })
 
-
-
+    server.on("upgrade",(req,socket,head)=>{
+        if(req.url.startsWith("/socket.io")){
+            socketProxy.ws(req,socket,head)
+        }
+    })
+}else{
+    server.on("upgrade",(req,socket)=>socket.destroy())
+}
 
 server.listen(port,"0.0.0.0",() => {
     console.log(`gateway started at ${port}`)
