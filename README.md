@@ -44,7 +44,7 @@ Docker Compose starts the frontend, gateway, six backend services, and Redis as 
 | `backend\services\project\.env` | `PORT=8002`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379` |
 | `backend\services\file\.env` | `PORT=8003`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379` |
 | `backend\services\ai\.env` | `PORT=8004`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379`, `FILE_SERVICE_URL=http://localhost:8003`, `AUTH_SERVICE=http://localhost:8001`, `OPENROUTER_API_KEY` |
-| `backend\services\terminal\.env` | `PORT=8005`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379`, `FILE_SERVICE_URL=http://localhost:8003` |
+| `backend\services\terminal\.env` | `PORT=8005`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379`, `FILE_SERVICE_URL=http://localhost:8003`, `PROJECT_SERVICE=http://localhost:8002`, `FRONTEND_URL=http://localhost:5173` |
 | `backend\services\payment\.env` | `PORT=8006`, `MONGODB_URI`, `REDIS_URL=redis://localhost:6379`, `AUTH_SERVICE=http://localhost:8001`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` |
 | `frontend\.env` | `VITE_SERVER_URL=http://localhost:8000`, `VITE_TERMINAL_SERVICE_URL=http://localhost:8000`, `VITE_FIREBASE_API_KEY` |
 
@@ -120,7 +120,8 @@ The project currently has no automated test suite. `npm run build` in `frontend`
 ## Security notes
 
 - Treat credentials previously present in local environment and Firebase Admin files as exposed. Rotate/revoke them before use. The root `.gitignore` and `backend\.dockerignore` exclude local environment and service-account files going forward; ignore rules do not remove files already committed to Git history.
-- The terminal service creates a host shell, and its Socket.IO handshake does not authenticate users server-side. Keep this project local; do not expose the terminal to untrusted users.
+- The terminal service requires a signed-in session, project ownership and a matching `FRONTEND_URL` origin, and runs shells as an unprivileged user without the service's environment. All shells still share one container and can reach the internal services, which trust the `x-user-id` header. Do not expose the terminal to untrusted users without a per-user sandbox.
+- Each terminal session starts from a fresh copy of the project's saved files.
 
 To stop the app, press `Ctrl+C` in the foreground Compose terminal, or run `docker compose down` from `backend`. This stops the local app and Redis; Atlas data remains in your MongoDB cluster.
 

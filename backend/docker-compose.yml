@@ -95,8 +95,12 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       FILE_SERVICE_URL: http://file:8003
+      PROJECT_SERVICE: http://project:8002
+      FRONTEND_URL: http://localhost:5173
     depends_on:
       redis:
+        condition: service_healthy
+      project:
         condition: service_healthy
       file:
         condition: service_healthy

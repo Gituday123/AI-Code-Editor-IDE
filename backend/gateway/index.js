@@ -34,7 +34,7 @@ app.get("/", (req, res) => {
     res.json({ "message": "hello from gateway" })
 })
 
-// the terminal is a shell with no authentication: proxy it only when TERMINAL_SERVICE is set
+// the terminal is a shell (it checks the session itself): proxy it only when TERMINAL_SERVICE is set
 const terminalUrl=process.env.TERMINAL_SERVICE
 
 if(terminalUrl){

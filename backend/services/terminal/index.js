@@ -6,7 +6,8 @@ import { Server } from "socket.io"
 import os from "os"
 import path from "path"
 import fs from "fs/promises"
-import pty from "node-pty"
+import { allowRequest, authorizeProject, requireSession } from "./auth.js"
+import { giveToShellUser, spawnShell } from "./shell.js"
 const port = process.env.PORT || 8005
 const app = express()
 app.use(express.json())
@@ -15,19 +16,23 @@ const fileServiceUrl = process.env.FILE_SERVICE_URL || "http://localhost:8003"
 
 const WORKSPACE_ROOT = path.join(os.tmpdir(), "vertex-ai")   // c://temp/vertex-ai/1243
 
-const SHELL = process.platform === "win32" ? "powershell.exe" : "bash"
-
-
 const server = http.createServer(app)
 const io = new Server(server, {
   cors: {
-    origin: true,
+    origin: process.env.FRONTEND_URL,
     credentials: true
-  }
+  },
+  allowRequest
 })
+
+io.use(requireSession)
 
 
 const sessions = new Map()
+
+const removeWorkspace = (root) => {
+  fs.rm(root, { recursive: true, force: true }).catch((error) => console.log("workspace cleanup error", error.message))
+}
 
 const send = (socket, data) => {
   if (!socket.connected) {
@@ -42,10 +47,6 @@ const safeName = (name) => {
     throw new Error(`Invalid file/folder name: ${name}`)
   }
   return name
-}
-
-const workspace = (projectId) => {
-  return path.join(WORKSPACE_ROOT, String(projectId))
 }
 
 const normaliseCols = (cols) => {
@@ -120,14 +121,18 @@ const writeNodes = async (nodes, directory) => {
 const syncProject = async (projectId, userId) => {
   const tree = await getTree(projectId, userId)
 
-  const root = workspace(projectId)
-  await fs.mkdir(root, { recursive: true })
+  // A new directory for every session: root never writes into one that a shell
+  // already controls, where a planted symlink could redirect the write.
+  await fs.mkdir(WORKSPACE_ROOT, { recursive: true })
+  await fs.chmod(WORKSPACE_ROOT, 0o711)
+  const root = await fs.mkdtemp(path.join(WORKSPACE_ROOT, `${projectId}-`))
 
   if (tree.length == 1 && tree[0]?.type == "folder") {
     await writeNodes(tree[0].children || [], root)
   } else {
     await writeNodes(tree, root)
   }
+  await giveToShellUser(root)
 
   return {
     tree,
@@ -139,15 +144,11 @@ const syncProject = async (projectId, userId) => {
 io.on("connection", (socket) => {
   console.log("Terminal Connected", socket?.id)
 
-  socket.on("terminal:init", async ({ projectId, userId, cols = 80, rows = 30 }) => {
+  socket.on("terminal:init", async ({ projectId, cols = 80, rows = 30 } = {}) => {
     try {
       console.log("terminal initialized")
       projectId = String(projectId)
-      userId = String(userId)
-
-      if (!projectId || !userId) {
-        throw new Error("Project ID and User ID are required");
-      }
+      const userId = await authorizeProject(socket, projectId)
 
       const existingSession = sessions.get(socket.id)
 
@@ -155,6 +156,7 @@ io.on("connection", (socket) => {
         try {
           existingSession.ptyProcess.kill()
         } catch (error) { }
+        removeWorkspace(existingSession.cwd)
         sessions.delete(socket.id)
       }
 
@@ -162,21 +164,12 @@ io.on("connection", (socket) => {
       rows = normaliseRows(rows)
 
       const { root } = await syncProject(projectId, userId)
+      if (!socket.connected) {
+        removeWorkspace(root)
+        return
+      }
 
-      const ptyProcess = pty.spawn(
-        SHELL,
-        [],
-        {
-          name: "xterm-256color",
-          cols,
-          rows,
-          cwd: root,
-          env: {
-            ...process.env,
-            FORCE_COLOR: "1",
-          }
-        }
-      )
+      const ptyProcess = spawnShell({ cwd: root, cols, rows })
 
 
       ptyProcess.onData((data) => {
@@ -215,7 +208,7 @@ io.on("connection", (socket) => {
     session.ptyProcess.write(String(data))
   })
 
-  socket.on("terminal:resize", ({ cols, rows }) => {
+  socket.on("terminal:resize", ({ cols, rows } = {}) => {
     const session = sessions.get(socket.id)
     if (!session) return;
     cols=Number(cols)
@@ -234,6 +227,7 @@ io.on("connection", (socket) => {
       try {
          session.ptyProcess.kill()
       } catch {}
+      removeWorkspace(session.cwd)
       sessions.delete(socket.id)
     }
   })
